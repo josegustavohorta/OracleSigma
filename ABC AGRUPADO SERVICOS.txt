@@ -1,0 +1,50 @@
+WITH CUSTOS_POR_OS AS
+(
+    SELECT 
+        wo.WONUM AS OS,
+        LISTAGG(wp.description, ' | ') WITHIN GROUP (ORDER BY wp.description) AS DESCRICAO,
+        SUM(wp.linecost * 1.2431) AS CUSTO_NUMERICO,
+        to_char(round(SUM(wp.linecost * 1.2431), 2), 'FM999G999G999D00') AS CUSTO,
+        wo.STATUS,
+        to_char(wo.statusdate, 'dd/mm/yyyy') AS DATA_STATUS,
+        WO.PERSONGROUP AS NUCLEO 
+    FROM WORKORDER wo
+    INNER JOIN site s ON s.siteid = wo.siteid
+    INNER JOIN sr sr ON sr.TICKETID = wo.ORIGRECORDID
+    INNER JOIN WPSERVICE wp ON wp.wonum = wo.wonum
+    WHERE wo.STATUS NOT IN ('FECHADA', 'CANCELADA')
+        AND wo.TJ_CONTRACTNUM = 'SM189/2023'
+    GROUP BY 
+        wo.WONUM,
+        wo.STATUS,
+        wo.statusdate,
+        WO.PERSONGROUP
+)
+SELECT 
+    cpo.OS,
+    cpo.DESCRICAO AS DESCRICAO_SERVICO,
+    cpo.STATUS,
+    cpo.DATA_STATUS,
+    cpo.NUCLEO,
+    'R$ ' || cpo.CUSTO AS CONSUMO_SERVICOS_OS,
+    'R$ ' || to_char(round(sum(cpo.CUSTO_NUMERICO) over(
+        order by cpo.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ), 2), 'FM999G999G999D00') AS CONSUMO_ACUMULADO,
+    to_char((sum(cpo.CUSTO_NUMERICO) over(
+        order by cpo.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ) / sum(cpo.CUSTO_NUMERICO) over()) * 100, 'FM990D00') || '%' AS PERCENTUAL_ACUMULADO,
+    CASE 
+        WHEN sum(cpo.CUSTO_NUMERICO) over(
+            order by cpo.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(cpo.CUSTO_NUMERICO) over() <= 0.7 THEN 'A'
+        WHEN sum(cpo.CUSTO_NUMERICO) over(
+            order by cpo.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(cpo.CUSTO_NUMERICO) over() <= 0.9 THEN 'B'
+        ELSE 'C'
+    END AS CLASSE
+FROM CUSTOS_POR_OS cpo
+ORDER BY cpo.CUSTO_NUMERICO DESC

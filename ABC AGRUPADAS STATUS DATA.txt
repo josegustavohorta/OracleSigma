@@ -1,0 +1,46 @@
+WITH H AS (
+    SELECT DISTINCT h.WONUM O
+    FROM WOSTATUS h 
+    WHERE h.CHANGEDATE >= TO_DATE('04/11/2024','dd/mm/yyyy')
+    AND h.STATUS='APROVADA'
+),
+B AS (
+    SELECT DISTINCT w.WONUM O,w.STATUS S,to_char(w.statusdate,'dd/mm/yyyy')D,w.PERSONGROUP N
+    FROM WORKORDER w 
+    JOIN site t ON t.siteid=w.siteid 
+    JOIN sr r ON r.TICKETID=w.ORIGRECORDID
+    JOIN H h ON h.O=w.WONUM
+    WHERE w.STATUS NOT IN('FECHADA','CANCELADA')
+    AND w.TJ_CONTRACTNUM='SM189/2023'
+),
+V AS (
+    SELECT w.WONUM O,SUBSTR(LISTAGG(p.description,'|')WITHIN GROUP(ORDER BY p.description),1,1000)DS,
+    SUM(p.linecost*1.2431)CS
+    FROM WORKORDER w JOIN WPSERVICE p ON p.wonum=w.wonum
+    WHERE w.STATUS NOT IN('FECHADA','CANCELADA')
+    AND w.TJ_CONTRACTNUM='SM189/2023'
+    AND w.WONUM IN (SELECT O FROM H)
+    GROUP BY w.WONUM
+),
+M AS (
+    SELECT w.WONUM O,SUBSTR(LISTAGG(p.itemnum||'-'||p.description,'|')WITHIN GROUP(ORDER BY p.description),1,1000)DM,
+    SUM(p.linecost*1.2136)CM
+    FROM WORKORDER w JOIN WPMATERIAL p ON p.wonum=w.wonum
+    WHERE w.STATUS NOT IN('FECHADA','CANCELADA')
+    AND w.TJ_CONTRACTNUM='SM189/2023'
+    AND w.WONUM IN (SELECT O FROM H)
+    GROUP BY w.WONUM
+),
+C AS (
+    SELECT b.O,b.S,b.D,b.N,v.DS,m.DM,NVL(v.CS,0)CS,NVL(m.CM,0)CM,NVL(v.CS,0)+NVL(m.CM,0)CT
+    FROM B b LEFT JOIN V v ON b.O=v.O LEFT JOIN M m ON b.O=m.O
+)
+SELECT c.O OS,c.DS SER,c.DM MAT,c.S ST,c.D DT,c.N NUC,
+'R$'||to_char(c.CS,'FM999G999G999D00')CSV,
+'R$'||to_char(c.CM,'FM999G999G999D00')CMT,
+'R$'||to_char(c.CT,'FM999G999G999D00')CTT,
+CASE WHEN sum(c.CT)over(order by c.CT desc rows between unbounded preceding and current row)/
+sum(c.CT)over()<=.7 THEN'A'WHEN sum(c.CT)over(order by c.CT desc rows between unbounded preceding and 
+current row)/sum(c.CT)over()<=.9 THEN'B'ELSE'C'END CL,
+CASE WHEN c.CS>0 AND c.CM>0 THEN'AMB'WHEN c.CS>0 THEN'SER'WHEN c.CM>0 THEN'MAT'ELSE'N/A'END TP
+FROM C c WHERE c.CT>0 ORDER BY c.CT DESC;

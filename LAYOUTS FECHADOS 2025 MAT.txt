@@ -1,0 +1,53 @@
+WITH CUSTOS_POR_OS AS (
+    SELECT 
+        wo.WONUM AS OS, 
+		wo.description as Desc_mat,
+        wp.itemnum AS ITEM, 
+		
+        wp.description AS Descricao,
+        wp.linecost * 1.2136 AS CUSTO_NUMERICO,
+        to_char(round(wp.linecost * 1.2136, 2), 'FM999G999G999D00') AS CUSTO,
+        wo.STATUS, 
+        to_char(wo.statusdate, 'dd/mm/yyyy') AS data_status, 
+        wo.PERSONGROUP AS NUCLEO,
+		wo.TJ_PERFAT as PERFAT
+    FROM WORKORDER wo
+    INNER JOIN site s ON s.siteid = wo.siteid
+    INNER JOIN sr sr ON sr.TICKETID = wo.ORIGRECORDID
+    INNER JOIN WPMATERIAL wp ON wp.wonum = wo.wonum
+    WHERE wo.STATUS IN ('FECHADA')
+        AND wo.TJ_CONTRACTNUM = 'SM189/2023' 
+		and wo.tj_perfat BETWEEN ('2025/01') AND  ('2025/12')
+        and wo.DESCRIPTION LIKE ('%Layout%') 
+) -- Parêntese correto aqui, sem extra
+SELECT
+	cpo.PERFAT,
+    cpo.OS, 
+	cpo.desc_mat,
+    cpo.ITEM,
+    cpo.Descricao AS "Descrição Serviço",
+    cpo.STATUS, 
+    cpo.data_status, 
+    cpo.NUCLEO, 
+    'R$ ' || to_char(round(cpo.CUSTO_NUMERICO, 2), 'FM999G999G999D00') AS "Consumo serviços por OS",
+    'R$ ' || to_char(round(sum(cpo.CUSTO_NUMERICO) over(
+        order by cpo.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ), 2), 'FM999G999G999D00') AS "Consumo Acumulado",
+    to_char((sum(cpo.CUSTO_NUMERICO) over(
+        order by cpo.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ) / 285855) * 100, 'FM990D00') || '%' AS "Percentual fixo acumulado",
+    CASE 
+        WHEN sum(cpo.CUSTO_NUMERICO) over(
+            order by cpo.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(cpo.CUSTO_NUMERICO) over() <= 0.7 THEN 'A'
+        WHEN sum(cpo.CUSTO_NUMERICO) over(
+            order by cpo.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(cpo.CUSTO_NUMERICO) over() <= 0.9 THEN 'B'
+        ELSE 'C'
+    END AS CLASSE
+FROM CUSTOS_POR_OS cpo
+ORDER BY cpo.CUSTO_NUMERICO DESC;

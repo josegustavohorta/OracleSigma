@@ -1,0 +1,44 @@
+WITH INDICE_CONTRATO AS (
+    SELECT 'SM126/2018' AS CONTRATO, 1.2431 AS INDICE FROM DUAL
+    UNION ALL
+    SELECT 'SM189/2023', 1.2431 FROM DUAL
+),
+CUSTOS_POR_OS AS (
+    SELECT 
+        wo.SITEID AS ID_SITE,
+        s.description AS LOCAL,
+        wo.WONUM AS OS, 
+        wp.itemnum AS ITEM, 
+        wp.description AS Descricao,
+        wp.ITEMQTY AS QUANTIDADE,
+        wp.linecost * NVL(ic.INDICE, 1) AS CUSTO_NUMERICO,
+        TO_CHAR(ROUND(wp.linecost * NVL(ic.INDICE, 1), 2), 'FM999G999G999D00') AS CUSTO,
+        wo.STATUS, 
+        TO_CHAR(wo.statusdate, 'dd/mm/yyyy') AS DATA_STATUS, 
+        wo.PERSONGROUP AS NUCLEO,
+        wo.TJ_PERFAT AS PERFAT,
+        wo.TJ_CONTRACTNUM AS CONTRATO
+    FROM WORKORDER wo
+    INNER JOIN site s ON s.siteid = wo.siteid
+    INNER JOIN sr sr ON sr.TICKETID = wo.ORIGRECORDID
+    INNER JOIN WPSERVICE wp ON wp.wonum = wo.wonum
+    LEFT JOIN INDICE_CONTRATO ic ON ic.CONTRATO = wo.TJ_CONTRACTNUM
+    WHERE wo.STATUS IN ('FECHADA')
+        AND (wo.TJ_CONTRACTNUM = 'SM126/2018' or wo.TJ_CONTRACTNUM = 'SM189/2023')
+        AND (wo.TJ_PERFAT LIKE '2024%' OR wo.TJ_PERFAT LIKE '2023%' or wo.TJ_PERFAT LIKE '2025%' )
+)
+SELECT 
+    cpo.PERFAT,
+    cpo.CONTRATO,
+    cpo.ID_SITE,
+    cpo.LOCAL,
+    cpo.OS, 
+    cpo.ITEM,
+    cpo.Descricao, 
+    cpo.STATUS, 
+    cpo.DATA_STATUS, 
+    cpo.NUCLEO, 
+    cpo.QUANTIDADE,
+    'R$ ' || TO_CHAR(ROUND(cpo.CUSTO_NUMERICO, 2), 'FM999G999G999D00') AS CONSUMO_SERVICOS_OS
+FROM CUSTOS_POR_OS cpo
+ORDER BY cpo.CUSTO_NUMERICO DESC;

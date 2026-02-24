@@ -1,0 +1,15 @@
+select wo.WONUM, wo.worktype,  s.description, wo.tj_contractnum,  wo.SITEID, s.DESCRIPTION, to_char(wo.statusdate,'dd/mm/yyyy') data_status, wo.LOCATION, st.ITEMNUM, st.DESCRIPTION "Descriçao do Serviço", st.quantity 
+"Quantidade do Serviço", st.UNITCOST "Custo Unitário", st.LINECOST, wo.ACTSERVCOST "Total do Serviço", mt.ITEMNUM, mt.DESCRIPTION, ABS(mt.QUANTITY) "Quantidade do Material", mt.UNITCOST, mt.LINECOST,  
+wo.ACTMATCOST
+
+from WORKORDER wo 
+
+INNER JOIN site s on s.siteid=wo.siteid
+
+LEFT JOIN  SERVRECTRANS st on st.REFWO = wo.WONUM
+
+LEFT JOIN MATUSETRANS mt on mt.REFWO = wo.WONUM
+
+WHERE  wo.STATUS = 'FECHADA'  and wo.PERSONGROUP ='SERMEL'   AND wo.tj_perfat = '2020/03' and rownum <=10
+
+ORDER BY wo.tj_perfat

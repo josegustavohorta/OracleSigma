@@ -1,0 +1,14 @@
+select wo.ORIGRECORDID, wo.WONUM, sr.DESCRIPTION, wo.ACTMATCOST, wo.ACTSERVCOST, wo.STATUS, wo.PERSONGROUP,
+wo.SITEID, s.DESCRIPTION, to_char(wo.statusdate,'dd/mm/yyyy') data_status, wo.LOCATION
+
+from WORKORDER wo 
+
+INNER JOIN site s on s.siteid=wo.siteid
+
+INNER JOIN sr sr on sr.TICKETID = wo.ORIGRECORDID
+
+WHERE wo.TJ_PERFAT like ('2025/%')  AND wo.STATUS = 'FECHADA' AND (wo.ACTMATCOST !=0 OR wo.ACTSERVCOST !=0) AND wo.PERSONGROUP = 'SERMAP'
+
+--AND sr.description  like ('%Layout%')  
+
+--ORDER BY wo.tj_perfat

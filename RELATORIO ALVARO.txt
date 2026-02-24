@@ -1,0 +1,12 @@
+select wo.WONUM, sr.DESCRIPTION, wp.linecost, wo.STATUS, 
+to_char(wo.statusdate,'dd/mm/yyyy') data_status, SUBSTR(wo.statusdate,4,8)
+
+from WORKORDER wo 
+
+INNER JOIN site s on s.siteid=wo.siteid
+
+INNER JOIN sr sr on sr.TICKETID = wo.ORIGRECORDID
+
+INNER JOIN WPSERVICE wp on wp.wonum = wo.wonum
+
+WHERE  wo.STATUS  IN ('EM.ANDAMENTO','APROVADA','EXECUTADA','AG.PLANTO','CONCLUÍDA') and SUBSTR(wo.statusdate,4,8) = '09/24' AND wo.TJ_CONTRACTNUM = 'SM189/2023'

@@ -1,0 +1,104 @@
+WITH CUSTOS_MATERIAIS AS (
+    SELECT 
+        wo.SITEID AS SITE,
+	wo.REPORTEDBY AS SOLICITANTE,
+        p.displayname as NOME,
+	wo.LOCATION as localizacao,
+	l.description as desc_local,
+	wo.REPORTDATE as Data_abertura,
+        wo.TJ_PERFAT AS PERFAT,
+        wo.WONUM AS OS, 
+        wp.itemnum AS ITEM, 
+        wp.description AS DESCRICAO,
+        wp.linecost * 1.2136 AS CUSTO_NUMERICO,
+        to_char(round(wp.linecost * 1.2136, 2), 'FM999G999G999D00') AS CUSTO,
+        wo.STATUS, 
+        to_char(wo.statusdate, 'dd/mm/yyyy') AS DATA_STATUS, 
+        wo.PERSONGROUP AS NUCLEO,
+        'MATERIAL' AS TIPO
+    FROM WORKORDER wo
+    LEFT JOIN site s ON s.siteid = wo.siteid
+    LEFT JOIN sr sr ON sr.TICKETID = wo.ORIGRECORDID
+    LEFT JOIN WPMATERIAL wp ON wp.wonum = wo.wonum
+    LEFT JOIN LOCATIONS l on wo.location = l.location
+    LEFT JOIN PERSON p on p.personid = wo.REPORTEDBY
+    WHERE  wo.STATUS IN ('FECHADA','CONCLUÍDA')
+        AND 
+        wo.TJ_CONTRACTNUM = 'SM209/2018' --AND wo.TJ_PERFAT  in '2018/10'
+),
+CUSTOS_SERVICOS AS (
+    SELECT 
+        wo.SITEID AS SITE,
+	wo.REPORTEDBY AS SOLICITANTE,
+        p.displayname as NOME,		
+	wo.LOCATION as localizacao,
+	l.description as desc_local,
+	wo.REPORTDATE as Data_abertura,
+        wo.TJ_PERFAT AS PERFAT,
+        wo.WONUM AS OS, 
+        wp.itemnum AS ITEM, 
+        wp.description AS DESCRICAO,
+        wp.linecost * 1.2431 AS CUSTO_NUMERICO,
+        to_char(round(wp.linecost * 1.2431, 2), 'FM999G999G999D00') AS CUSTO,
+        wo.STATUS, 
+        to_char(wo.statusdate, 'dd/mm/yyyy') AS DATA_STATUS, 
+        wo.PERSONGROUP AS NUCLEO,
+        'SERVIÇO' AS TIPO
+    FROM WORKORDER wo
+    LEFT JOIN site s ON s.siteid = wo.siteid
+    LEFT JOIN sr sr ON sr.TICKETID = wo.ORIGRECORDID
+    LEFT JOIN WPSERVICE wp ON wp.wonum = wo.wonum
+    LEFT JOIN LOCATIONS l on wo.location = l.location
+    LEFT JOIN PERSON p on p.personid = wo.REPORTEDBY
+    WHERE 
+        wo.STATUS IN ('FECHADA','CONCLUÍDA')
+        AND 
+         wo.TJ_CONTRACTNUM = 'SM209/2018' --AND wo.TJ_PERFAT in '2018/10'
+),
+TODOS_CUSTOS AS (
+    SELECT * FROM CUSTOS_MATERIAIS
+    UNION ALL
+    SELECT * FROM CUSTOS_SERVICOS
+)
+SELECT 
+    tc.SITE,
+	tc.SOLICITANTE,
+        tc.nome,
+	tc.localizacao,
+        tc.desc_local,
+	tc.Data_abertura,
+    tc.PERFAT,
+    tc.TIPO,
+    tc.OS, 
+    tc.ITEM,
+    tc.DESCRICAO,
+    tc.STATUS, 
+    tc.DATA_STATUS, 
+    tc.NUCLEO, 
+    'R$ ' || to_char(round(tc.CUSTO_NUMERICO, 2), 'FM999G999G999D00') AS CONSUMO_ITEM,
+    'R$ ' || to_char(round(sum(tc.CUSTO_NUMERICO) over(
+        partition by tc.PERFAT
+        order by tc.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ), 2), 'FM999G999G999D00') AS CONSUMO_ACUMULADO,
+    to_char((sum(tc.CUSTO_NUMERICO) over(
+        partition by tc.PERFAT
+        order by tc.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ) / sum(tc.CUSTO_NUMERICO) over(partition by tc.PERFAT)) * 100, 'FM990D00') || '%' AS PERCENTUAL_ACUMULADO,
+    CASE 
+        WHEN sum(tc.CUSTO_NUMERICO) over(
+            partition by tc.PERFAT
+            order by tc.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(tc.CUSTO_NUMERICO) over(partition by tc.PERFAT) <= 0.7 THEN 'A'
+        WHEN sum(tc.CUSTO_NUMERICO) over(
+            partition by tc.PERFAT
+            order by tc.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(tc.CUSTO_NUMERICO) over(partition by tc.PERFAT) <= 0.9 THEN 'B'
+        ELSE 'C'
+    END AS CLASSE
+
+FROM TODOS_CUSTOS tc
+ORDER BY tc.PERFAT, tc.CUSTO_NUMERICO DESC;

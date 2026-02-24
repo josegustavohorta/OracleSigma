@@ -1,0 +1,59 @@
+WITH CUSTOS_POR_OS AS (
+    SELECT 
+
+        wo.SITEID AS ID_SITE,  -- Adicionada vírgula aqui
+        s.description as LOCAL,
+        wo.WONUM AS OS, 
+        wp.itemnum AS ITEM, 
+        wp.description AS Descricao,
+        wp.ITEMQTY as QUANTIDADE,
+        wp.linecost * 1.2431 AS CUSTO_NUMERICO,
+        to_char(round(wp.linecost * 1.2431 , 2), 'FM999G999G999D00') AS CUSTO,
+        wo.STATUS, 
+        to_char(wo.statusdate, 'dd/mm/yyyy') AS DATA_STATUS, 
+        wo.PERSONGROUP AS NUCLEO,
+        wo.TJ_PERFAT AS PERFAT
+        --substr(wo.DESCRIPTION_LONGDESCRIPTION, 1, 100) AS SOLICITACAO
+    FROM WORKORDER wo
+    INNER JOIN site s ON s.siteid = wo.siteid
+    INNER JOIN sr sr ON sr.TICKETID = wo.ORIGRECORDID
+    INNER JOIN WPSERVICE wp ON wp.wonum = wo.wonum
+    --WHERE wo.STATUS IN ('FECHADA')
+    WHERE wo.STATUS IN ('FECHADA')
+        AND wo.TJ_CONTRACTNUM = 'SM126/2018'
+        AND ( wo.TJ_PERFAT LIKE ('2024%')  OR wo.TJ_PERFAT LIKE ('2023%')  ) -- Corrigido fechamento do parêntese
+)
+SELECT 
+    cpo.PERFAT,
+    cpo.ID_SITE,
+    cpo.LOCAL,
+    cpo.OS, 
+    cpo.ITEM,
+    --cpo.SOLICITACAO,
+    cpo.Descricao, 
+    cpo.STATUS, 
+    cpo.DATA_STATUS, 
+    cpo.NUCLEO, 
+    cpo.QUANTIDADE,
+    'R$ ' || to_char(round(cpo.CUSTO_NUMERICO, 2), 'FM999G999G999D00') AS CONSUMO_SERVICOS_OS,
+    'R$ ' || to_char(round(sum(cpo.CUSTO_NUMERICO) over(
+        order by cpo.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ), 2), 'FM999G999G999D00') AS CONSUMO_ACUMULADO,
+    to_char((sum(cpo.CUSTO_NUMERICO) over(
+        order by cpo.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ) / sum(cpo.CUSTO_NUMERICO) over()) * 100, 'FM990D00') || '%' AS PERCENTUAL_ACUMULADO,
+    CASE 
+        WHEN sum(cpo.CUSTO_NUMERICO) over(
+            order by cpo.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(cpo.CUSTO_NUMERICO) over() <= 0.7 THEN 'A'
+        WHEN sum(cpo.CUSTO_NUMERICO) over(
+            order by cpo.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(cpo.CUSTO_NUMERICO) over() <= 0.9 THEN 'B'
+        ELSE 'C'
+    END AS CLASSE
+FROM CUSTOS_POR_OS cpo
+ORDER BY cpo.CUSTO_NUMERICO DESC;

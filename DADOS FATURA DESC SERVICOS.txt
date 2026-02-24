@@ -1,0 +1,89 @@
+WITH CUSTOS_SERVICOS AS
+(
+    SELECT 
+        wo.WONUM AS OS,
+        LISTAGG(wp.description, ' | ') WITHIN GROUP (ORDER BY wp.description) AS DESCRICAO,
+        SUM(wp.linecost * 1.2431) AS CUSTO_NUMERICO,
+        to_char(round(SUM(wp.linecost * 1.2431), 2), 'FM999G999G999D00') AS CUSTO,
+        wo.STATUS,
+        to_char(wo.statusdate, 'dd/mm/yyyy') AS DATA_STATUS,
+        wo.PERSONGROUP AS NUCLEO,
+        'SERVIÇO' AS TIPO
+    FROM WORKORDER wo
+    INNER JOIN site s ON s.siteid = wo.siteid
+    INNER JOIN sr sr ON sr.TICKETID = wo.ORIGRECORDID
+    INNER JOIN WPSERVICE wp ON wp.wonum = wo.wonum
+    WHERE wo.STATUS  IN ('FECHADA')
+        AND wo.TJ_CONTRACTNUM = 'SM189/2023'
+    GROUP BY 
+        wo.WONUM,
+        wo.STATUS,
+        wo.statusdate,
+        wo.PERSONGROUP
+),
+CUSTOS_MATERIAIS AS
+(
+    SELECT 
+        wo.WONUM AS OS,
+        SUBSTR(LISTAGG(wp.itemnum || ' - ' || wp.description, ' | ') 
+            WITHIN GROUP (ORDER BY wp.description), 1, 3000) || 
+            CASE 
+                WHEN LENGTH(LISTAGG(wp.itemnum || ' - ' || wp.description, ' | ') 
+                    WITHIN GROUP (ORDER BY wp.description)) > 3000 
+                THEN '...' 
+                ELSE '' 
+            END AS DESCRICAO,
+        SUM(wp.linecost * 1.2136) AS CUSTO_NUMERICO,
+        to_char(round(SUM(wp.linecost * 1.2136), 2), 'FM999G999G999D00') AS CUSTO,
+        wo.STATUS,
+        to_char(wo.statusdate, 'dd/mm/yyyy') AS DATA_STATUS,
+        wo.PERSONGROUP AS NUCLEO,
+        'MATERIAL' AS TIPO
+    FROM WORKORDER wo
+    INNER JOIN site s ON s.siteid = wo.siteid
+    INNER JOIN sr sr ON sr.TICKETID = wo.ORIGRECORDID
+    INNER JOIN WPMATERIAL wp ON wp.wonum = wo.wonum
+    WHERE wo.STATUS NOT IN ('FECHADA', 'CANCELADA')
+        AND wo.TJ_CONTRACTNUM = 'SM189/2023'
+    GROUP BY 
+        wo.WONUM,
+        wo.STATUS,
+        wo.statusdate,
+        wo.PERSONGROUP
+),
+TODOS_CUSTOS AS
+(
+    SELECT * FROM CUSTOS_SERVICOS
+    UNION ALL
+    SELECT * FROM CUSTOS_MATERIAIS
+)
+SELECT 
+    tc.OS,
+    tc.TIPO,
+    tc.DESCRICAO,
+    tc.STATUS,
+    tc.DATA_STATUS,
+    tc.NUCLEO,
+    'R$ ' || tc.CUSTO AS CONSUMO_OS,
+    'R$ ' || to_char(round(sum(tc.CUSTO_NUMERICO) over(
+        order by tc.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ), 2), 'FM999G999G999D00') AS CONSUMO_ACUMULADO,
+    to_char((sum(tc.CUSTO_NUMERICO) over(
+        order by tc.CUSTO_NUMERICO desc 
+        rows between current row and unbounded following
+    ) / sum(tc.CUSTO_NUMERICO) over()) * 100, 'FM990D00') || '%' AS PERCENTUAL_ACUMULADO,
+    CASE 
+        WHEN sum(tc.CUSTO_NUMERICO) over(
+            order by tc.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(tc.CUSTO_NUMERICO) over() <= 0.7 THEN 'A'
+        WHEN sum(tc.CUSTO_NUMERICO) over(
+            order by tc.CUSTO_NUMERICO desc 
+            rows between unbounded preceding and current row
+        ) / sum(tc.CUSTO_NUMERICO) over() <= 0.9 THEN 'B'
+        ELSE 'C'
+    END AS CLASSE,
+    NULL AS CAMPO_NULL  -- Coluna NULL conforme solicitado
+FROM TODOS_CUSTOS tc
+ORDER BY tc.CUSTO_NUMERICO DESC;
